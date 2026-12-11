@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capstone Task Workspace</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; padding: 1.5rem; border-radius: 10px; border: 1px solid #334155; }
+    .hidden { display: none !important; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .auth-grid { display: flex; flex-direction: column; gap: 0.75rem; max-width: 380px; margin: 2rem auto; }
+    form.task-form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.5rem; margin: 1rem 0; }
+    input, select, button { padding: 0.65rem 0.75rem; border-radius: 6px; border: 1px solid #334155; font-size: 0.95rem; }
+    input, select { background: #0f172a; color: #f8fafc; }
+    button { background: #6366f1; color: white; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #4f46e5; }
+    .btn-ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+    .btn-sm { padding: 0.4rem 0.65rem; font-size: 0.85rem; }
+    .btn-del { background: #ef4444; }
+    .error { color: #f87171; min-height: 1.25rem; font-size: 0.9rem; margin: 0.4rem 0; }
+    ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+    li { background: #1e293b; padding: 0.85rem 1rem; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
+    .done { text-decoration: line-through; color: #64748b; }
+    .badge { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #334155; margin-left: 0.5rem; }
+    .actions { display: flex; gap: 0.4rem; }
+    @media (max-width: 600px) { form.task-form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <div id="authView" class="card auth-grid">
+    <h2 id="authTitle" style="margin:0">Sign In</h2>
+    <p style="color:#94a3b8; margin:0; font-size:0.9rem">Create an account or log in to view your private tasks.</p>
+    <input id="username" type="text" placeholder="Username (min 3 chars)" />
+    <input id="password" type="password" placeholder="Password (min 6 chars)" />
+    <button id="authSubmitBtn">Sign In</button>
+    <button id="toggleModeBtn" type="button" class="btn-ghost">Need an account? Register</button>
+    <div id="authError" class="error"></div>
+  </div>
+
+  <!-- APP VIEW -->
+  <div id="appView" class="hidden">
+    <div class="topbar">
+      <div>
+        <h1 style="margin:0; font-size:1.5rem">My Private Tasks</h1>
+        <small style="color:#94a3b8">Signed in as <strong id="currentUser" style="color:#a5b4fc"></strong></small>
+      </div>
+      <button id="logoutBtn" class="btn-ghost btn-sm">Sign Out</button>
+    </div>
+
+    <form id="taskForm" class="task-form">
+      <input id="title" type="text" placeholder="New task..." required minlength="2" maxlength="100" />
+      <input id="category" type="text" placeholder="Category" maxlength="40" />
+      <select id="priority">
+        <option value="Low">Low</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="High">High</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
+    <div id="taskError" class="error"></div>
+    <ul id="taskList"></ul>
+  </div>
+
+  <script>
+    let isRegister = false;
+    let token = localStorage.getItem('capstone_token');
+    let user = JSON.parse(localStorage.getItem('capstone_user') || 'null');
+
+    const authView = document.getElementById('authView');
+    const appView = document.getElementById('appView');
+    const authError = document.getElementById('authError');
+    const taskError = document.getElementById('taskError');
+
+    function renderView() {
+      if (token && user) {
+        authView.classList.add('hidden');
+        appView.classList.remove('hidden');
+        document.getElementById('currentUser').textContent = user.username;
+        loadTasks();
+      } else {
+        appView.classList.add('hidden');
+        authView.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('toggleModeBtn').onclick = () => {
+      isRegister = !isRegister;
+      authError.textContent = '';
+      document.getElementById('authTitle').textContent = isRegister ? 'Create Account' : 'Sign In';
+      document.getElementById('authSubmitBtn').textContent = isRegister ? 'Register' : 'Sign In';
+      document.getElementById('toggleModeBtn').textContent = isRegister ? 'Already have an account? Sign In' : 'Need an account? Register';
+    };
+
+    document.getElementById('authSubmitBtn').onclick = async () => {
+      authError.textContent = '';
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+      const endpoint = isRegister ? '/api/register' : '/api/login';
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        authError.textContent = data.error || 'Authentication failed';
+        return;
+      }
+      token = data.token;
+      user = data.user;
+      localStorage.setItem('capstone_token', token);
+      localStorage.setItem('capstone_user', JSON.stringify(user));
+      renderView();
+    };
+
+    document.getElementById('logoutBtn').onclick = () => {
+      token = null;
+      user = null;
+      localStorage.removeItem('capstone_token');
+      localStorage.removeItem('capstone_user');
+      renderView();
+    };
+
+    async function loadTasks() {
+      const res = await fetch('/api/tasks', { headers: { Authorization: `Bearer ${token}` } });
+      if (res.status === 401) return document.getElementById('logoutBtn').click();
+      const tasks = await res.json();
+      document.getElementById('taskList').innerHTML = tasks.map(t => `
+        <li>
+          <div>
+            <strong class="${t.completed ? 'done' : ''}">${escapeHtml(t.title)}</strong>
+            <span class="badge">${escapeHtml(t.category)}</span>
+            <span class="badge">${escapeHtml(t.priority)}</span>
+          </div>
+          <div class="actions">
+            <button class="btn-sm" onclick="toggleTask(${t.id}, ${!t.completed})">${t.completed ? 'Undo' : 'Done'}</button>
+            <button class="btn-sm btn-del" onclick="deleteTask(${t.id})">Delete</button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    document.getElementById('taskForm').onsubmit = async (e) => {
+      e.preventDefault();
+      taskError.textContent = '';
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          title: document.getElementById('title').value,
+          category: document.getElementById('category').value || 'General',
+          priority: document.getElementById('priority').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) { taskError.textContent = data.error; return; }
+      e.target.reset();
+      loadTasks();
+    };
+
+    async function toggleTask(id, completed) {
+      await fetch(`/api/tasks/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ completed })
+      });
+      loadTasks();
+    }
+
+    async function deleteTask(id) {
+      await fetch(`/api/tasks/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      loadTasks();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    renderView();
+  </script>
+</body>
+</html>
